@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Лента постов</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: #f0f0f0;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #333;
+        }
+        
+        .search-box {
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .search-box input {
+            padding: 8px;
+            width: 300px;
+            font-size: 14px;
+            border: 1px solid #ccc;
+        }
+        
+        .search-type {
+            text-align: center;
+            margin: 10px 0;
+        }
+        
+        .search-type label {
+            margin: 0 10px;
+            cursor: pointer;
+        }
+        
+        .stats {
+            text-align: center;
+            margin: 10px 0;
+            padding: 10px;
+            background: white;
+            border: 1px solid #ddd;
+        }
+        
+        .posts-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        
+        .post-card {
+            background: white;
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        
+        .post-header {
+            background: #f8f9fa;
+            padding: 10px;
+            margin: -15px -15px 15px -15px;
+            border-bottom: 1px solid #ddd;
+            font-weight: bold;
+        }
+        
+        .post-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #0066cc;
+        }
+        
+        .post-content {
+            color: #333;
+            line-height: 1.4;
+            white-space: pre-wrap;
+        }
+        
+        .loading, .no-results {
+            text-align: center;
+            padding: 40px;
+            background: white;
+            border: 1px solid #ddd;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/redux@4.2.1/dist/redux.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-redux@8.0.5/dist/react-redux.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@reduxjs/toolkit@1.9.5/dist/redux-toolkit.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"></script>
+    
+    <script type="text/babel">
+        // redux слайсы
+        
+        // для пользователей
+        const usersSlice = RTK.createSlice({
+            name: 'users',
+            initialState: {
+                items: [],
+            },
+            reducers: {
+                setUsers: (state, action) => {
+                    state.items = action.payload;
+                },
+            },
+        });
+        
+        // для постов
+        const postsSlice = RTK.createSlice({
+            name: 'posts',
+            initialState: {
+                items: [],
+                loading: false,
+            },
+            reducers: {
+                setPosts: (state, action) => {
+                    state.items = action.payload;
+                },
+                setLoading: (state, action) => {
+                    state.loading = action.payload;
+                },
+            },
+        });
+        
+        // для поиска
+        const searchSlice = RTK.createSlice({
+            name: 'search',
+            initialState: {
+                query: '',
+                type: 'content',
+            },
+            reducers: {
+                setSearchQuery: (state, action) => {
+                    state.query = action.payload;
+                },
+                setSearchType: (state, action) => {
+                    state.type = action.payload;
+                },
+            },
+        });
+        
+        const { setUsers } = usersSlice.actions;
+        const { setPosts, setLoading } = postsSlice.actions;
+        const { setSearchQuery, setSearchType } = searchSlice.actions;
+        
+        const store = RTK.configureStore({
+            reducer: {
+                users: usersSlice.reducer,
+                posts: postsSlice.reducer,
+                search: searchSlice.reducer,
+            },
+        });
+        
+        const usersData = [
+            { "id": 1, "name": "Leanne Graham" },
+            { "id": 2, "name": "Ervin Howell" },
+            { "id": 3, "name": "Clementine Bauch" },
+            { "id": 4, "name": "Patricia Lebsack" },
+            { "id": 5, "name": "Chelsey Dietrich" },
+            { "id": 6, "name": "Mrs. Dennis Schulist" },
+            { "id": 7, "name": "Kurtis Weissnat" },
+            { "id": 8, "name": "Nicholas Runolfsdottir V" },
+            { "id": 9, "name": "Glenna Reichert" },
+            { "id": 10, "name": "Clementina DuBuque" }
+        ];
+
+        
+        // имя пользователя
+        function getUserName(userId, users) {
+            const user = users.find(u => u.id === userId);
+            return user ? user.name : `Пользователь ${userId}`;
+        }
+        
+        // компонент карточки поста
+        function PostCard({ post, users }) {
+            return (
+                <div className="post-card">
+                    <div className="post-header">
+                        Автор: {getUserName(post.userId, users)}
+                    </div>
+                    <div className="post-title">
+                        {post.title}
+                    </div>
+                    <div className="post-content">
+                        {post.body.split('\n').map((line, i) => (
+                            <span key={i}>{line}<br/></span>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+        
+        // поиск
+        function SearchBar() {
+            const dispatch = ReactRedux.useDispatch();
+            const { query, type } = ReactRedux.useSelector((state) => state.search);
+            
+            return (
+                <div>
+                    <div className="search-box">
+                        <input 
+                            type="text" 
+                            value={query}
+                            onChange={(e) => dispatch(setSearchQuery(e.target.value))}
+                            placeholder="Поиск..."
+                        />
+                    </div>
+                    
+                    <div className="search-type">
+                        <label>
+                            <input 
+                                type="radio" 
+                                name="searchType" 
+                                value="content"
+                                checked={type === 'content'}
+                                onChange={() => dispatch(setSearchType('content'))}
+                            /> Поиск по тексту постов
+                        </label>
+                        <label>
+                            <input 
+                                type="radio" 
+                                name="searchType" 
+                                value="author"
+                                checked={type === 'author'}
+                                onChange={() => dispatch(setSearchType('author'))}
+                            /> Поиск по имени автора
+                        </label>
+                    </div>
+                </div>
+            );
+        }
+        
+        function Stats({ totalPosts, filteredCount }) {
+            const { query, type } = ReactRedux.useSelector((state) => state.search);
+            
+            let message = '';
+            if (query) {
+                if (type === 'content') {
+                    message = `Найдено по тексту: ${filteredCount} из ${totalPosts} постов | Запрос: "${query}"`;
+                } else {
+                    message = `Найдено по автору: ${filteredCount} из ${totalPosts} постов | Имя: "${query}"`;
+                }
+            } else {
+                message = `Всего постов: ${totalPosts}`;
+            }
+            
+            return <div className="stats">{message}</div>;
+        }
+    
+        function App() {
+            const dispatch = ReactRedux.useDispatch();
+            
+            // Получаем данные из Redux store
+            const { items: posts, loading } = ReactRedux.useSelector((state) => state.posts);
+            const { items: users } = ReactRedux.useSelector((state) => state.users);
+            const { query, type } = ReactRedux.useSelector((state) => state.search);
+            
+            React.useEffect(() => {
+                dispatch(setLoading(true));
+                
+                // загружаем пользователей
+                dispatch(setUsers(usersData));
+                
+                // загружаем посты с API
+                fetch('https://jsonplaceholder.typicode.com/posts')
+                    .then(response => response.json())
+                    .then(data => {
+                        dispatch(setPosts(data));
+                        dispatch(setLoading(false));
+                    })
+                    .catch(error => {
+                        console.error('Ошибка:', error);
+                        dispatch(setLoading(false));
+                    });
+            }, []);
+            
+            // фильтрация
+            const filteredPosts = React.useMemo(() => {
+                if (!query.trim()) {
+                    return posts;
+                }
+                
+                const searchQuery = query.toLowerCase().trim();
+                
+                if (type === 'content') {
+                    // поиск по тексту поста
+                    return posts.filter(post => 
+                        post.title.toLowerCase().includes(searchQuery) || 
+                        post.body.toLowerCase().includes(searchQuery)
+                    );
+                } else {
+                    // поиск по имени автора
+                    return posts.filter(post => {
+                        const userName = getUserName(post.userId, users);
+                        return userName.toLowerCase().includes(searchQuery);
+                    });
+                }
+            }, [posts, query, type, users]);
+            
+            if (loading) {
+                return <div className="loading">Загрузка постов...</div>;
+            }
+            
+            return (
+                <div>
+                    <h1>Лента постов</h1>
+                    
+                    <SearchBar />
+                    
+                    <Stats 
+                        totalPosts={posts.length}
+                        filteredCount={filteredPosts.length}
+                    />
+                    
+                    <div className="posts-grid">
+                        {filteredPosts.length === 0 ? (
+                            <div className="no-results">Постов не найдено</div>
+                        ) : (
+                            filteredPosts.map(post => (
+                                <PostCard key={post.id} post={post} users={users} />
+                            ))
+                        )}
+                    </div>
+                </div>
+            );
+        }
+        
+        const rootElement = document.getElementById('root');
+        const root = ReactDOM.createRoot(rootElement);
+        
+        root.render(
+            <ReactRedux.Provider store={store}>
+                <App />
+            </ReactRedux.Provider>
+        );
+    </script>
+</body>
+</html>
